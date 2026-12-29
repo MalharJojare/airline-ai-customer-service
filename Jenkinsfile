@@ -2,6 +2,10 @@
 pipeline {
     agent any
 
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     options {
         timestamps()
         disableConcurrentBuilds()
@@ -43,15 +47,37 @@ pipeline {
                 sh 'docker compose build frontend backend'
             }
         }
+
+        stage('Deploy') {
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'openai-api-key',
+                        variable: 'OPENAI_API_KEY'
+                    )
+                ]) {
+                    sh 'docker compose up -d --no-deps backend frontend'
+                }
+            }
+        }
+
+        stage('Deployment Verification') {
+            steps {
+                sh '''
+                    docker compose ps
+                    docker compose exec -T backend python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"
+                '''
+            }
+        }
     }
 
     post {
         success {
-            echo 'CI pipeline completed successfully. Application images are built.'
+            echo 'CI/CD pipeline completed successfully.'
         }
 
         failure {
-            echo 'Pipeline failed. Review the stage logs.'
+            echo 'Pipeline failed. Review the Console Output.'
         }
     }
 }
