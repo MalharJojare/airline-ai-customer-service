@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-airline_support}
+      POSTGRES_USER: ${POSTGRES_USER:-airline_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-airline_dev_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-airline_app} -d ${POSTGRES_DB:-airline_support}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8002:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://airline_app:airline_dev_password@db:5432/airline_support}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      APP_ENV: ${APP_ENV:-development}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Utility target used by CI/Jenkins; does not run as a long-lived service.
+  frontend-build:
+    profiles: ["tools"]
+    build:
+      context: ./frontend
+      target: build
+    command: ["sh", "-c", "npm run lint && npm run build"]
+
+volumes:
+  postgres_data:
