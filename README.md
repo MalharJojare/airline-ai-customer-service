@@ -14,6 +14,7 @@ A Docker-first demo platform for an airline customer-service assistant. The Reac
 
 ## Architecture
 
+
 ```text
 Browser
   |
